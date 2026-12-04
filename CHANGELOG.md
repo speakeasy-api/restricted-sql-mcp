@@ -1,5 +1,15 @@
 # restricted-sql-mcp
 
+## 0.4.0
+
+### Minor Changes
+
+- 47b2c99: Add `--require-caller-identity` to verify the signed tunnel identity on every request outside replica mode, log tool calls with the caller, and tag ClickHouse queries with the caller in `log_comment` so `system.query_log` attributes queries made through one shared login.
+
+### Patch Changes
+
+- b8cc9f2: Remove the configurable WAL replay floor. Restricted SQL continues to require a physical standby and verify the live replica catalog and reader grants.
+
 ## 0.3.1
 
 ### Patch Changes
