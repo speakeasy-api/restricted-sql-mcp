@@ -31,6 +31,7 @@ import (
 	chguard "github.com/speakeasy-api/restricted-sql-mcp/internal/sqlguard/clickhouse"
 	pgguard "github.com/speakeasy-api/restricted-sql-mcp/internal/sqlguard/postgres"
 	"github.com/speakeasy-api/restricted-sql-mcp/internal/tunnel"
+	"github.com/speakeasy-api/restricted-sql-mcp/internal/tunnelidentity"
 	"github.com/speakeasy-api/restricted-sql-mcp/internal/txn"
 )
 
@@ -170,6 +171,7 @@ func run(cfg *config.Config, pol *policy.Policy, logger *slog.Logger) error {
 		"max_open_txns", cfg.MaxOpenTxns,
 		"tunnel", cfg.Tunnel,
 		"connection_level_security", cfg.ConnectionLevelSecurity,
+		"require_caller_identity", cfg.RequireCallerIdentity,
 	)
 	if gate, ok := backend.(*dbsec.Gate); ok {
 		provCtx, cancel := context.WithTimeout(ctx, bootProvisionTimeout)
@@ -194,7 +196,13 @@ func run(cfg *config.Config, pol *policy.Policy, logger *slog.Logger) error {
 		return server.Run(ctx, &mcp.StdioTransport{})
 	}
 
-	return serveHTTP(ctx, stop, cfg, pol, logger, nil, func(*http.Request) *mcp.Server { return server }, nil, backend)
+	var authenticate func(http.Handler) http.Handler
+	if cfg.RequireCallerIdentity {
+		server.AddReceivingMiddleware(authorizeTunnelMethods(logger))
+		authenticate = callerAuthentication(tunnelidentity.New(cfg.ReplicaIssuer, cfg.ReplicaAudience, cfg.ReplicaOrganization, nil).Verify)
+		logger.Info("caller identity required: tool calls are logged with the verified caller and ClickHouse queries carry it in log_comment")
+	}
+	return serveHTTP(ctx, stop, cfg, pol, logger, nil, func(*http.Request) *mcp.Server { return server }, authenticate, backend)
 }
 
 func serveHTTP(ctx context.Context, stop context.CancelFunc, cfg *config.Config, pol *policy.Policy, logger *slog.Logger, ready func(context.Context) error, selectServer func(*http.Request) *mcp.Server, authenticate func(http.Handler) http.Handler, backend db.Backend) error {

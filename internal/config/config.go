@@ -28,11 +28,17 @@ type Config struct {
 	ReplicaVerifierPassword     string
 	ReplicaVerifierLogin        string
 	ReplicaMaxConcurrentQueries int
-	AnnotationTiers             []string
-	AnnotationRefreshInterval   time.Duration
-	AnnotationRefreshTimeout    time.Duration
-	ReadTables                  []string
-	WriteTables                 []string
+	// RequireCallerIdentity verifies the signed tunnel identity on every /mcp
+	// request outside replica mode, logs each tool call with its caller, and
+	// tags ClickHouse queries with the caller in log_comment. It reuses the
+	// replica identity scope (ReplicaIssuer, ReplicaAudience,
+	// ReplicaOrganization).
+	RequireCallerIdentity     bool
+	AnnotationTiers           []string
+	AnnotationRefreshInterval time.Duration
+	AnnotationRefreshTimeout  time.Duration
+	ReadTables                []string
+	WriteTables               []string
 	// ReadSchemas and WriteSchemas come from `<schema>.*` entries in
 	// --read-tables and --write-tables. Every table in them is added to the
 	// policy at boot (Postgres only); tables created later need a restart.
@@ -95,6 +101,7 @@ func ParseFlags(args []string, getenv func(string) string, version string) (*Con
 	var dialect, readTables, writeTables, annotationTiers string
 	fs.StringVar(&c.ReplicaMode, "replica-mode", "", "annotated Postgres replica access mode: reconcile|serve")
 	fs.IntVar(&c.ReplicaMaxConcurrentQueries, "replica-max-concurrent-queries", 2, "maximum concurrent queries across all replica logins")
+	fs.BoolVar(&c.RequireCallerIdentity, "require-caller-identity", false, "require a signed Speakeasy tunnel identity on every /mcp request, log tool calls with the caller, and tag ClickHouse queries with the caller in log_comment (requires --tunnel-only, RESTRICTED_SQL_AUDIENCE and RESTRICTED_SQL_ORGANIZATION)")
 	fs.StringVar(&dialect, "dialect", "", "database dialect: postgres|clickhouse (required)")
 	fs.StringVar(&c.DSN, "dsn", "", "database connection URL (or env DATABASE_URL; required)")
 	fs.StringVar(&readTables, "read-tables", "", "comma-separated tables readable by the read tools; <schema>.* adds every table in the schema at boot (postgres only; required unless using columns-from-annotations)")
@@ -283,6 +290,11 @@ func (c *Config) Validate() error {
 			return errors.New("--tunnel requires TUNNEL_GATEWAY_URL and TUNNEL_KEY in the environment")
 		}
 	}
+	if c.RequireCallerIdentity {
+		if err := c.validateCallerIdentity(); err != nil {
+			return err
+		}
+	}
 	if c.ConnectionLevelSecurity {
 		if !rolePrefixRE.MatchString(c.SecurityRolePrefix) {
 			return fmt.Errorf("--security-role-prefix %q must match %s", c.SecurityRolePrefix, rolePrefixRE.String())
@@ -395,4 +407,25 @@ func splitList(s string) []string {
 		}
 	}
 	return out
+}
+
+// validateCallerIdentity checks --require-caller-identity and derives the
+// assertion issuer from the tunnel gateway, as replica serving does.
+func (c *Config) validateCallerIdentity() error {
+	if c.ReplicaMode != "" {
+		return errors.New("--require-caller-identity is implied by --replica-mode serve; do not combine them")
+	}
+	if !c.TunnelOnly {
+		return errors.New("--require-caller-identity requires --tunnel-only")
+	}
+	gateway, err := url.Parse(c.TunnelGatewayURL)
+	if err != nil || gateway.Scheme != "wss" || gateway.Hostname() == "" || gateway.User != nil || gateway.Fragment != "" {
+		return errors.New("--require-caller-identity requires a secure (wss) tunnel gateway URL")
+	}
+	if strings.TrimSpace(c.ReplicaAudience) == "" || strings.TrimSpace(c.ReplicaOrganization) == "" {
+		return errors.New("--require-caller-identity requires RESTRICTED_SQL_AUDIENCE and RESTRICTED_SQL_ORGANIZATION")
+	}
+	// The gateway publishes the assertion issuer's keys at its HTTPS origin.
+	c.ReplicaIssuer = "https://" + gateway.Host
+	return nil
 }

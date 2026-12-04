@@ -12,6 +12,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/speakeasy-api/restricted-sql-mcp/internal/caller"
 	"github.com/speakeasy-api/restricted-sql-mcp/internal/config"
 	"github.com/speakeasy-api/restricted-sql-mcp/internal/db"
 	pgbackend "github.com/speakeasy-api/restricted-sql-mcp/internal/db/postgres"
@@ -151,7 +152,7 @@ func replicaCallerRouting(verify func(*http.Request) (*tunnelidentity.Claims, er
 				http.Error(w, "configured caller identity required", http.StatusForbidden)
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), identityContextKey{}, claims)))
+			next.ServeHTTP(w, r.WithContext(withCaller(r.Context(), claims)))
 		})
 	}
 	selectServer := func(r *http.Request) *mcp.Server {
@@ -159,6 +160,30 @@ func replicaCallerRouting(verify func(*http.Request) (*tunnelidentity.Claims, er
 		return findServer(claims)
 	}
 	return selectServer, authenticate
+}
+
+// withCaller stores verified claims for the method middleware and the
+// caller identity for the database backends.
+func withCaller(ctx context.Context, claims *tunnelidentity.Claims) context.Context {
+	ctx = context.WithValue(ctx, identityContextKey{}, claims)
+	return caller.With(ctx, caller.Identity{Subject: claims.Subject, Email: claims.Email, AssertionID: claims.ID})
+}
+
+// callerAuthentication requires a verified tunnel identity on every /mcp
+// request outside replica mode (--require-caller-identity). Any caller the
+// gateway signed for this server and organization is admitted; the identity
+// is used for attribution, not for routing to per-caller logins.
+func callerAuthentication(verify func(*http.Request) (*tunnelidentity.Claims, error)) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			claims, err := verify(r)
+			if err != nil || claims == nil || claims.Subject == "" {
+				http.Error(w, "caller identity required", http.StatusForbidden)
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(withCaller(r.Context(), claims)))
+		})
+	}
 }
 
 func authorizeTunnelMethods(logger *slog.Logger) mcp.Middleware {
@@ -171,7 +196,7 @@ func authorizeTunnelMethods(logger *slog.Logger) mcp.Middleware {
 			result, err := next(ctx, method, req)
 			if method == "tools/call" {
 				tool, _ := result.(*mcp.CallToolResult)
-				logger.InfoContext(ctx, "restricted SQL tool call", "method", method, "subject", claims.Subject, "assertion_id", claims.ID,
+				logger.InfoContext(ctx, "restricted SQL tool call", "method", method, "subject", claims.Subject, "email", claims.Email, "assertion_id", claims.ID,
 					"ok", err == nil && tool != nil && !tool.IsError)
 			}
 			return result, err

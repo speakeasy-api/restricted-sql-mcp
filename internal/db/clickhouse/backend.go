@@ -17,6 +17,7 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
+	"github.com/speakeasy-api/restricted-sql-mcp/internal/caller"
 	"github.com/speakeasy-api/restricted-sql-mcp/internal/db"
 	"github.com/speakeasy-api/restricted-sql-mcp/internal/policy"
 )
@@ -87,6 +88,10 @@ func (b *Backend) readCtx(ctx context.Context, maxRows int) (context.Context, co
 	}
 	if maxRows > 0 {
 		settings["max_result_rows"] = maxRows + 1
+	}
+	// Attribute the query to the verified caller in system.query_log.
+	if id, ok := caller.From(ctx); ok {
+		settings["log_comment"] = id.LogComment()
 	}
 	b.log.Debug("query settings", "settings", fmt.Sprint(settings))
 	qctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
