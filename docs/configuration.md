@@ -33,6 +33,11 @@ restrictedsql-mcp \
                                           TUNNEL_KEY; TUNNEL_SERVICE_VERSION defaults to the build version)
   --tunnel-only                          (refuse /mcp requests that did not arrive through the in-process
                                           tunnel agent; direct loopback access gets 401; requires --tunnel)
+  --require-caller-identity              (verify the signed Speakeasy tunnel identity on every /mcp request,
+                                          log each tool call with its caller, and tag ClickHouse queries
+                                          with the caller in log_comment; requires --tunnel-only,
+                                          RESTRICTED_SQL_AUDIENCE and RESTRICTED_SQL_ORGANIZATION;
+                                          see "Caller attribution")
   --connection-level-security            (treat the DSN as a bootstrap connection, provision
                                           least-privilege roles and run tool traffic as them;
                                           see "Connection-level security")
@@ -226,3 +231,29 @@ restrictedsql-mcp --dialect postgres --dsn postgres://bootstrap:…@host:5432/ap
 - Logs of tool calls carry a `database` field.
 - Not supported with ClickHouse or `--columns-from-annotations`. Pools are opened
   per database and kept until the database disappears or the process exits.
+
+## Caller attribution
+
+`--require-caller-identity` makes a shared-login deployment auditable per
+person. Every `/mcp` request must carry the gateway's signed
+`X-Speakeasy-Identity` assertion for this server's audience and organization
+(the same verification replica serving uses); requests without one get 403.
+Discovery-only assertions can list tools but not call them.
+
+Each tool call is logged with the caller's subject, email and assertion ID.
+On ClickHouse every query also runs with `log_comment` set to a JSON object
+naming the caller, so `system.query_log` attributes queries even though they
+all run as one database user:
+
+```sql
+SELECT event_time, JSONExtractString(log_comment, 'email') AS caller, query
+FROM clusterAllReplicas(default, system.query_log)
+WHERE type = 'QueryFinish' AND JSONExtractString(log_comment, 'source') = 'restrictedsql-mcp'
+ORDER BY event_time DESC
+```
+
+The database user must allow `log_comment` to change in read-only mode. Users
+provisioned by `--connection-level-security` do; for a user you manage
+yourself, add `log_comment CHANGEABLE_IN_READONLY` to its settings next to
+`max_execution_time`, `max_result_rows` and `result_overflow_mode`. Caller
+SQL still cannot set `log_comment`, because the guard rejects `SETTINGS`.

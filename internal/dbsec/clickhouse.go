@@ -94,7 +94,9 @@ func (p *ClickHouseProvisioner) Provision(ctx context.Context) (Creds, error) {
 
 // settingsClause pins readonly = 1 and lets the backend's per-query settings
 // through only within the policy's caps (CHANGEABLE_IN_READONLY), so a
-// caller can lower but never raise the limits.
+// caller can lower but never raise the limits. log_comment carries the
+// verified caller into system.query_log; caller SQL cannot set it because the
+// guard rejects SETTINGS.
 func (p *ClickHouseProvisioner) settingsClause() string {
 	timeout := math.Ceil(p.Policy.StatementTimeout.Seconds()*1000) / 1000
 	maxRows := p.Policy.MaxRows + 1
@@ -103,6 +105,7 @@ func (p *ClickHouseProvisioner) settingsClause() string {
 		fmt.Sprintf("max_execution_time = %g CHANGEABLE_IN_READONLY MIN 0 MAX %g", timeout, timeout),
 		fmt.Sprintf("max_result_rows = %d CHANGEABLE_IN_READONLY MIN 0 MAX %d", maxRows, maxRows),
 		"result_overflow_mode = 'break' CHANGEABLE_IN_READONLY",
+		"log_comment = '' CHANGEABLE_IN_READONLY",
 	}, ", ")
 }
 
