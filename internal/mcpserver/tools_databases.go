@@ -22,7 +22,7 @@ func (s *server) registerDatabaseTools(srv *mcp.Server) {
 		Name: "list_databases",
 		Description: "List the databases this server serves on its Postgres instance, re-reading the server's database list. " +
 			"Pass a name as the database argument of the read, metadata and begin_transaction tools; omitting it uses the default database.",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+		Annotations: readOnlyAnnotations(),
 	}, s.listDatabases)
 }
 

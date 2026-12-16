@@ -52,19 +52,19 @@ func (s *server) registerMetaTools(srv *mcp.Server) {
 		Name:        "list_schemas",
 		Description: "List the schemas (Postgres) or databases (ClickHouse) present in the connected instance.",
 		InputSchema: s.inputSchema(jsonschema.For[ListSchemasInput](nil)),
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+		Annotations: readOnlyAnnotations(),
 	}, s.listSchemas)
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "list_objects",
 		Description: objectsDescription,
 		InputSchema: s.inputSchema(jsonschema.For[ListObjectsInput](nil)),
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+		Annotations: readOnlyAnnotations(),
 	}, s.listObjects)
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "get_object_details",
 		Description: detailsDescription,
 		InputSchema: s.inputSchema(jsonschema.For[ObjectDetailsInput](nil)),
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+		Annotations: readOnlyAnnotations(),
 	}, s.objectDetails)
 }
 

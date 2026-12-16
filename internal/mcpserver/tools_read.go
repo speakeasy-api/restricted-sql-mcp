@@ -32,7 +32,7 @@ func (s *server) registerReadTools(srv *mcp.Server) {
 		Name:        "execute_sql_readonly",
 		Description: description,
 		InputSchema: s.inputSchema(jsonschema.For[ExecuteReadInput](nil)),
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+		Annotations: readOnlyAnnotations(),
 	}, s.executeReadonly)
 }
 
@@ -100,7 +100,7 @@ func (s *server) registerExplainTool(srv *mcp.Server) {
 			"see how the plan would change if those indexes existed; this needs the hypopg extension and cannot be " +
 			"combined with analyze.",
 		InputSchema: s.inputSchema(jsonschema.For[ExplainInput](nil)),
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+		Annotations: readOnlyAnnotations(),
 	}, s.explain)
 }
 

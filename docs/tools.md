@@ -8,8 +8,9 @@ offending node, table, function, or type so the agent can self-correct.
 
 ### Read tools (always registered)
 
-With `--databases`, every read tool below also takes `"database"?: string`
-(see "Multi-database mode").
+Every read tool advertises `readOnlyHint: true`, `destructiveHint: false`,
+`idempotentHint: true`, and `openWorldHint: false`. With `--databases`, every
+read tool below also takes `"database"?: string` (see "Multi-database mode").
 
 **`execute_sql_readonly`** — `{ "sql": string, "max_rows"?: int }`
 Runs one SELECT-like statement against read-allowlisted tables. Returns
@@ -51,7 +52,8 @@ indexes are mutually exclusive. ClickHouse runs `EXPLAIN PLAN indexes=1` (or
 ### Database tool (Postgres only, registered only with `--databases`)
 
 **`list_databases`** — `{}`
-The database-level counterpart of `list_schemas`: lists the databases this server
+Advertises the same read-only annotations as the read tools. The database-level
+counterpart of `list_schemas`: lists the databases this server
 serves, re-reading the database list on each call so new and dropped databases
 show up. Returns `{ "databases": [{ "name", "default", "open" }] }`; `default`
 marks the DSN's database (used when `"database"` is omitted), `open` whether the server has opened it (provisioned roles, created pools);
@@ -64,7 +66,10 @@ read-allowlisted. See "Multi-database mode".
 ### Write tools (Postgres only, need `--dangerously-add-write-tools`)
 
 Writes are only possible inside an explicit transaction so the agent can inspect
-the effect before committing.
+the effect before committing. Every write tool advertises `readOnlyHint: false`
+and `openWorldHint: false`; `execute_sql_write` and `commit_transaction` set
+`destructiveHint: true`, while `begin_transaction` sets `destructiveHint: false`
+and `rollback_transaction` sets `destructiveHint: false` and `idempotentHint: true`.
 
 **`begin_transaction`** — `{}` → `{ "transaction_id", "expires_at", "ends_at" }`
 Pins a dedicated connection. Fails once `--max-open-txns` is reached.
