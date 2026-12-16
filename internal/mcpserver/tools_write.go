@@ -59,25 +59,26 @@ func (s *server) registerWriteTools(srv *mcp.Server) {
 			"committing. Transactions are rolled back automatically when idle past expires_at, and in any case at ends_at " +
 			"(the maximum lifetime), so keep them short.",
 		InputSchema: s.inputSchema(jsonschema.For[BeginInput](nil)),
+		Annotations: writeAnnotations(false, false),
 	}, s.beginTransaction)
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "execute_sql_write",
 		Description: "Run one INSERT, UPDATE, DELETE (RETURNING allowed) or SELECT inside an open transaction. " +
 			"Mutations may only target tables in the write allowlist; SELECTs and source tables may use the read and " +
 			"write allowlists. Errors abort the transaction; roll it back and start again.",
-		Annotations: &mcp.ToolAnnotations{DestructiveHint: boolPtr(true)},
+		Annotations: writeAnnotations(true, false),
 	}, s.executeWrite)
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "commit_transaction",
 		Description: "Commit an open transaction and release its connection.",
+		Annotations: writeAnnotations(true, false),
 	}, s.commitTransaction)
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "rollback_transaction",
 		Description: "Roll back an open transaction and release its connection.",
+		Annotations: writeAnnotations(false, true),
 	}, s.rollbackTransaction)
 }
-
-func boolPtr(b bool) *bool { return &b }
 
 func (s *server) beginTransaction(ctx context.Context, _ *mcp.CallToolRequest, in BeginInput) (*mcp.CallToolResult, BeginOutput, error) {
 	if s.Txns == nil {

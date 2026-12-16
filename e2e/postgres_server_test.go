@@ -385,6 +385,18 @@ func TestPostgresToolSchemas(t *testing.T) {
 		"list_objects":         {"object_type"},
 		"execute_sql_write":    {"max_rows"},
 	}
+	readOnly := map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}
+	wantAnnotations := map[string]map[string]any{
+		"execute_sql_readonly": readOnly,
+		"explain_query":        readOnly,
+		"list_schemas":         readOnly,
+		"list_objects":         readOnly,
+		"get_object_details":   readOnly,
+		"begin_transaction":    {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false},
+		"execute_sql_write":    {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false},
+		"commit_transaction":   {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false},
+		"rollback_transaction": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
+	}
 	seen := map[string]bool{}
 	for _, tool := range res.Tools {
 		seen[tool.Name] = true
@@ -395,6 +407,11 @@ func TestPostgresToolSchemas(t *testing.T) {
 		}
 		if len(tool.Description) < 20 {
 			t.Errorf("%s: description too short: %q", tool.Name, tool.Description)
+		}
+		if tool.Annotations == nil {
+			t.Errorf("%s: no annotations", tool.Name)
+		} else if got := schemaMap(t, tool.Annotations); !reflect.DeepEqual(got, wantAnnotations[tool.Name]) {
+			t.Errorf("%s: annotations = %v, want %v", tool.Name, got, wantAnnotations[tool.Name])
 		}
 		in := schemaMap(t, tool.InputSchema)
 		if in["type"] != "object" {

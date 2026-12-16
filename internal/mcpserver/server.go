@@ -76,6 +76,31 @@ func New(d Deps) *mcp.Server {
 	return srv
 }
 
+func boolPtr(b bool) *bool { return &b }
+
+// readOnlyAnnotations states all four MCP behavior hints explicitly so clients
+// and gateways do not fall back to the MCP defaults (destructiveHint=true,
+// openWorldHint=true).
+func readOnlyAnnotations() *mcp.ToolAnnotations {
+	return &mcp.ToolAnnotations{
+		ReadOnlyHint:    true,
+		DestructiveHint: boolPtr(false),
+		IdempotentHint:  true,
+		OpenWorldHint:   boolPtr(false),
+	}
+}
+
+// writeAnnotations states all four MCP behavior hints for state-changing tools
+// operating within the configured database allowlist.
+func writeAnnotations(destructive, idempotent bool) *mcp.ToolAnnotations {
+	return &mcp.ToolAnnotations{
+		ReadOnlyHint:    false,
+		DestructiveHint: boolPtr(destructive),
+		IdempotentHint:  idempotent,
+		OpenWorldHint:   boolPtr(false),
+	}
+}
+
 // target returns a request-scoped copy of s for the named database: its
 // policy, its backend, and a logger that carries the database name. An
 // empty name is the default database.
