@@ -1,5 +1,11 @@
 # restricted-sql-mcp
 
+## 0.4.1
+
+### Patch Changes
+
+- c03b3e6: Advertise explicit MCP tool annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, and `openWorldHint`) on every registered tool so read-only tools satisfy `readOnlyHint: true` and `destructiveHint: false` instead of omitting `destructiveHint` (which defaults to `true` in MCP), and transaction write tools declare accurate non-null annotations.
+
 ## 0.4.0
 
 ### Minor Changes
